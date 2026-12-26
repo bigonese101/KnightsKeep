@@ -13,8 +13,7 @@
   let S = null, playing = false, speed = 1, lastSpeed = 1, tool = null, sel = null, picked = new Set(), hover = null, drag = null, acc = 0, clock = 0, last = 0;
   let cam = { x: 0, y: N * TH, z: 1.35 }, ground, objs = [], parts = [], folk = [], rings = [], dusk = 0, shake = 0, wasNight = false, diff = 'normal', routes = [], dirty = true, ghostly = false;
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } }, del(k) { try { localStorage.removeItem(k); } catch { } } };
-  // The save keys keep the game's first name, Bramblekeep, so that towns saved before the rename still load
-  const SAVE = 'bramblekeep.save', esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   // ---- Icons ----------------------------------------------------------------
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -51,20 +50,59 @@
     const k = S.b.find(b => b.type === 'keep'); if (k) look(k.x + 1, k.y + 1); cam.z = innerWidth < 600 ? .95 : 1.35;
   }
   function begin(state) { open(state); playing = true; $('veil').hidden = true; $('hud').hidden = false; $('goals').hidden = false; dock(); setSpeed(1); panels(); cv.focus({ preventScroll: true }); }
-  const keepSave = () => { if (playing && S && !S.over) store.set(SAVE, Sim.save(S)); };
+  const keepSave = local => { if (playing && S && !S.over) Saves.put('auto', 'Autosave', S, local === true); };
   const look = (x, y) => { const [a, b] = P(x, y); cam.x = a; cam.y = b; };
-  addEventListener('pagehide', keepSave); document.addEventListener('visibilitychange', () => { if (document.hidden) { keepSave(); if (playing && speed) setSpeed(0); } });
+  addEventListener('pagehide', () => keepSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) { keepSave(); if (playing && speed) setSpeed(0); } });
 
   // ---- Screens ---------------------------------------------------------------
-  const veil = (html, solid) => { $('veil').hidden = false; $('veil').className = solid ? 'solid' : ''; $('card').innerHTML = html; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
+  const veil = (html, solid) => { $('veil').hidden = false; $('veil').className = solid ? 'solid' : ''; $('card').innerHTML = html; screen = ''; $('card').querySelector('button.main')?.focus({ preventScroll: true }); };
+  let screen = '';
   function title() {
-    playing = false; $('hud').hidden = true; const saved = store.get(SAVE); let info = null; try { info = saved && JSON.parse(saved); } catch { } if (info?.over) info = null;
+    playing = false; $('hud').hidden = true; const info = Saves.get('auto');
     veil(`<h1>Knight’s Keep</h1><p>Build a town by day. Hold it by night. The wood is waking up, and it follows every road you lay.</p>
       <fieldset id="diffs" aria-label="Difficulty">${Object.entries(Sim.DIFF).map(([k, d]) => `<label><input type="radio" name="diff" id="d-${k}" value="${k}" ${k === diff ? 'checked' : ''}><span>${d.name}</span></label>`).join('')}</fieldset>
-      <div class="row">${info ? `<button class="main" id="cont">Continue day ${+info.day || 1}</button>` : ''}<button class="${info ? '' : 'main'}" id="new">New town</button><button id="how">How to play</button><button id="app" hidden>Install as an app</button></div>`);
-    offerApp(); $('diffs').onchange = e => diff = e.target.value; $('new').onclick = () => { audio(); begin(Sim.create(Math.random() * 1e9 | 0, diff)); keepSave(); }; $('how').onclick = () => how(title);
-    if (info) $('cont').onclick = () => { audio(); try { begin(Sim.load(saved)); } catch { store.del(SAVE); title(); } };
+      <div class="row">${info ? `<button class="main" id="cont">Continue day ${+info.day || 1}</button>` : ''}<button class="${info ? '' : 'main'}" id="new">New town</button><button id="load">Load a town</button><button id="how">How to play</button><button id="app" hidden>Install as an app</button></div>`);
+    screen = 'title'; $('load').onclick = () => { audio(); loadScreen(title); };
+    offerApp(); $('diffs').onchange = e => diff = e.target.value; $('new').onclick = () => { audio(); stash(); begin(Sim.create(Math.random() * 1e9 | 0, diff)); keepSave(); }; $('how').onclick = () => how(title);
+    if (info) $('cont').onclick = () => { audio(); resumeTown(info); };
   }
+
+  // ---- Saving and loading ------------------------------------------------------
+  const when = at => { const d = new Date(at), n = new Date(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === n.toDateString() ? 'today at ' + time : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' at ' + time; };
+  const about = s => `Day ${+s.day}, ${esc(Sim.DIFF[s.diff]?.name || '')}, ${+s.pop} people. Saved ${when(s.at)}`;
+  // Before the autosave is taken over by a different town, keep the old one unless it is already saved
+  function stash() { const a = Saves.get('auto'); if (!a) return; try { const T = JSON.parse(a.data), kept = T.slot && Saves.get(T.slot.id); if (T.t < 20 || kept && JSON.parse(kept.data).t >= T.t) return; Saves.put('prev', 'Last town you left', Saves.open(a.data)); } catch { } }
+  function resumeTown(s) {
+    let T; try { T = Saves.open(s.data); } catch { say('That save can’t be opened', 'bad'); return; }
+    if (playing) keepSave(true); if (s.id !== 'auto') stash(); if (s.id === 'prev') delete T.slot; begin(T); keepSave(); setSpeed(0); lastSpeed = 1; say('Paused. Press Space or 1× to carry on');
+  }
+  async function saveTown(id, name) {
+    if (S.over) return refuse('This town’s story is over'); S.slot = { id, name }; const r = Saves.put(id, name, S); keepSave(); say('Saving…');
+    const up = await Promise.race([r.cloud, new Promise(f => setTimeout(f, 8000, false))]); $('say').textContent = '';
+    if (up) say(`Saved “${name}”. You can open it on any computer`); else if (r.kept) say(`Saved “${name}” in this browser`); else say('Couldn’t save here. Use Menu, Load, then Save to a file', 'bad'); if (up || r.kept) sfx('bonus');
+  }
+  function quickSave() { if (!playing || !S || S.over) return; const s = S.slot; if (s && Saves.get(s.id)) saveTown(s.id, s.name); else saveScreen(); }
+  function saveScreen() {
+    if (!playing || S.over) return; if (speed) setSpeed(0); keepSave(); const s = S.slot && Saves.get(S.slot.id);
+    veil(`<form class="sheet" id="sform"><h2>Save your town</h2><label class="name">Name<input type="text" id="sname" maxlength="40" autocomplete="off"></label><div class="row"><button class="main" type="submit">Save</button>${s ? '<button type="button" id="copy">Save as a new copy</button>' : ''}<button type="button" id="back">Cancel</button></div><p class="note">${s ? `Save replaces your earlier save, “${esc(s.name)}”. ` : ''}The game also saves by itself at every dawn.</p></form>`, true);
+    screen = 'save'; const f = $('sname'); f.value = s ? s.name : `Town ${Saves.list().filter(x => x.id[0] === 's').length + 1}`; f.focus({ preventScroll: true }); f.select();
+    const go = id => { const name = f.value.trim() || 'My town'; resume(); saveTown(id, name); }; $('sform').onsubmit = e => { e.preventDefault(); go(s ? s.id : Saves.newId()); }; if (s) $('copy').onclick = () => go(Saves.newId()); $('back').onclick = resume;
+  }
+  let loadBack = null;
+  function loadScreen(back) {
+    loadBack = back; const list = Saves.list(), st = Saves.state, scroll = $('saves')?.scrollTop || 0;
+    veil(`<div class="sheet"><h2>Load a town</h2>${list.length ? `<ul id="saves">${list.map((s, i) => `<li><div><b>${esc(s.name)}</b><small>${about(s)}</small></div><button class="main" data-i="${i}" data-a="load">Load</button>${Saves.canFile() ? `<button data-i="${i}" data-a="file">Save to a file</button>` : ''}<button data-i="${i}" data-a="del">Delete</button></li>`).join('')}</ul>` : '<p>No saved towns yet. Press Save while you play to keep one.</p>'}
+      <div class="row"><button id="pick">Open a save file</button><button id="back">Back</button></div><input type="file" id="sfile" accept=".json,application/json" hidden>
+      <p class="note">${st === 'on' ? 'Your saves are kept with this game in your Claude account, so you can open them on any computer.' : st === 'connecting' ? 'Looking for saves from your other computers…' : 'Your saves are kept in this browser on this computer. Save one to a file to back it up or move it.'}</p></div>`, true);
+    screen = 'load'; if ($('saves')) $('saves').scrollTop = scroll; $('back').onclick = back; $('pick').onclick = () => $('sfile').click();
+    $('sfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (f.size > 4e6) throw 0; const text = await f.text(), T = Saves.open(text); const name = String(JSON.parse(text).name || f.name.replace(/\.json$/i, '')).slice(0, 40), id = Saves.newId(); T.slot = { id, name }; Saves.put(id, name, T); resumeTown(Saves.get(id)); } catch { refuse('That isn’t a Knight’s Keep save file'); } };
+    if (list.length) $('saves').onclick = async e => {
+      const b = e.target.closest('button'), s = b && list[b.dataset.i]; if (!s) return; audio();
+      if (b.dataset.a === 'load') resumeTown(s); else if (b.dataset.a === 'file') { try { if (await Saves.toFile(s)) say('Save file created'); } catch { refuse('Couldn’t make a file here'); } }
+      else if (b.dataset.sure) { Saves.remove(s.id); loadScreen(back); } else { b.dataset.sure = 1; b.textContent = 'Delete for good?'; b.className = 'main'; }
+    };
+  }
+  Saves.onchange = () => { if ($('veil').hidden) return; if (screen === 'title') title(); else if (screen === 'load' && !$('saves')?.querySelector('[data-sure]')) loadScreen(loadBack); };
   // Inside Claude's desktop app the game can be installed with its own window. Anywhere else the button stays hidden.
   let desk; async function offerApp() {
     try { desk ??= window.claude?.use ? await window.claude.use('desktop') : null; if (!desk?.install || desk.fs || await desk.install.state() !== 'available') return; const b = $('app'); if (b) { b.hidden = false; b.onclick = () => Promise.resolve(desk.install.request()).catch(() => { }); } } catch { }
@@ -77,18 +115,19 @@
       <dt>Defend</dt><dd>The red trail shows where raiders will walk. Line it with towers, or bend it with walls and buildings.</dd>
       <dt>Upgrade</dt><dd>Click a tower, then Upgrade, or press <kbd>U</kbd>. Each tower has three upgrades. A gold arrow means you can afford one.</dd><dt>Command</dt><dd>Press <kbd>E</kbd>, click a soldier or drag a box to select. Then click the map to send them.</dd><dt>Walls</dt><dd>Nobody walks through a wall. Click one with a gateway to make a way through for your people.</dd>
       <dt>Look around</dt><dd><kbd>Q</kbd> <kbd>R</kbd> turn the map, <kbd>V</kbd> sees through buildings. WASD, arrow keys or two-finger scroll to move. Mouse wheel, pinch or <kbd>[</kbd> <kbd>]</kbd> to zoom.</dd>
-      <dt>Keys</dt><dd><kbd>Space</kbd> pause, <kbd>F</kbd> faster, <kbd>E</kbd> all soldiers, <kbd>X</kbd> remove, <kbd>H</kbd> go to Keep, <kbd>Esc</kbd> cancel. You can build while paused.</dd></dl>
+      <dt>Keys</dt><dd><kbd>Space</kbd> pause, <kbd>F</kbd> faster, <kbd>E</kbd> all soldiers, <kbd>X</kbd> remove, <kbd>H</kbd> go to Keep, <kbd>Ctrl</kbd> <kbd>S</kbd> save, <kbd>Esc</kbd> cancel. You can build while paused.</dd></dl>
       <div class="row"><button class="main" id="back">Got it</button></div></div>`, true); $('back').onclick = back;
   }
   function menu() {
     if (!playing) return; if (speed) setSpeed(0); keepSave();
-    veil(`<div class="sheet"><h2>Paused</h2><p>Day ${S.day}. ${S.stats.slain} raiders beaten. Your town is saved in this browser.</p><div class="row"><button class="main" id="go">Keep playing</button><button id="how">How to play</button><button id="mute">Sound: ${muted ? 'off' : 'on'}</button><button id="quit">Main menu</button></div></div>`, true);
-    $('go').onclick = resume; $('how').onclick = () => how(menu); $('quit').onclick = title; $('mute').onclick = () => { muted = !muted; store.set('bramblekeep.mute', muted ? '1' : '0'); audio(); $('mute').textContent = 'Sound: ' + (muted ? 'off' : 'on'); };
+    veil(`<div class="sheet"><h2>Paused</h2><p>Day ${S.day}. ${S.stats.slain} raiders beaten. The game saves by itself at every dawn.</p><div class="row"><button class="main" id="go">Keep playing</button><button id="msave">Save</button><button id="mload">Load</button><button id="how">How to play</button><button id="mute">Sound: ${muted ? 'off' : 'on'}</button><button id="quit">Main menu</button></div></div>`, true);
+    $('msave').onclick = saveScreen; $('mload').onclick = () => loadScreen(menu); $('go').onclick = resume; $('how').onclick = () => how(menu); $('quit').onclick = title; $('mute').onclick = () => { muted = !muted; store.set('bramblekeep.mute', muted ? '1' : '0'); audio(); $('mute').textContent = 'Sound: ' + (muted ? 'off' : 'on'); };
   }
   const resume = () => { $('veil').hidden = true; setSpeed(lastSpeed || 1); cv.focus({ preventScroll: true }); };
   function ending(won) {
-    store.del(SAVE); panels();
-    veil(`<div class="sheet"><h2>${won ? 'The wood sleeps again' : 'The Keep has fallen'}</h2><p>${won ? `You held Knight’s Keep for all ${Sim.LAST_NIGHT} nights.` : `The brambles took the town on night ${S.day}.`} ${S.stats.peak} people at its height, ${S.stats.slain} raiders beaten, ${S.stats.lost} soldiers lost.</p><div class="row">${won ? '<button class="main" id="on">Play on, endless nights</button>' : `<button class="main" id="retry">Try this map again</button>`}<button id="again">New town</button></div></div>`, true);
+    Saves.remove('auto'); panels();
+    veil(`<div class="sheet"><h2>${won ? 'The wood sleeps again' : 'The Keep has fallen'}</h2><p>${won ? `You held Knight’s Keep for all ${Sim.LAST_NIGHT} nights.` : `The brambles took the town on night ${S.day}.`} ${S.stats.peak} people at its height, ${S.stats.slain} raiders beaten, ${S.stats.lost} soldiers lost.</p><div class="row">${won ? '<button class="main" id="on">Play on, endless nights</button>' : `<button class="main" id="retry">Try this map again</button>`}${Saves.list().length ? '<button id="eload">Load a town</button>' : ''}<button id="again">New town</button></div></div>`, true);
+    if ($('eload')) $('eload').onclick = () => { playing = false; loadScreen(title); };
     if (won) $('on').onclick = () => { Sim.keepGoing(S); resume(); keepSave(); }; else $('retry').onclick = () => begin(Sim.create(S.seed, S.diff)); $('again').onclick = title;
   }
   function say(t, cls = '') { const box = $('say'); if ([...box.children].some(c => c.textContent === t)) return; const d = document.createElement('div'); d.textContent = t; d.className = cls; box.append(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => d.remove(), cls === 'big' ? 3200 : 2400); }
@@ -212,6 +251,7 @@
   }, { passive: false }); let trackpad = 0;
   const held = new Set();
   addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (playing && $('veil').hidden && !e.repeat) quickSave(); return; }
     if (!playing || !$('veil').hidden) { if (e.key === 'Escape' && playing && !S.over) resume(); return; } if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase();
     if (k === ' ' && e.target.tagName === 'BUTTON') return; if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); if (e.repeat && k !== '[' && k !== ']') return; held.add(k); audio();
     const n = KEYS.indexOf(k); if (n >= 0 && k.length === 1) return pickTool(tool === BUILD[n] ? null : BUILD[n]);
@@ -219,7 +259,7 @@
     else if (k === 'e') muster(); else if (k === 'q') turn(-1); else if (k === 'r') turn(1); else if (k === 'v') seeThrough(); else if (k === 'u' && sel) { const why = Sim.upgrade(S, sel); if (why) refuse(why); dirty = true; panels(); } else if (k === 'escape') { if (tool) pickTool(null); else if (sel || picked.size) { sel = null; picked.clear(); info(); } else menu(); }
   });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ' && held.has(' ') && playing && $('veil').hidden && drag?.kind !== 'pan') setSpeed(speed ? 0 : lastSpeed); held.delete(k); }); addEventListener('blur', () => held.clear());
-  for (const k of [0, 1, 2, 4]) $('s' + k).onclick = () => { setSpeed(k); cv.focus({ preventScroll: true }); }; $('menu').onclick = menu; $('early').onclick = () => { audio(); Sim.callEarly(S); if (!speed) setSpeed(lastSpeed); cv.focus({ preventScroll: true }); panels(); };
+  for (const k of [0, 1, 2, 4]) $('s' + k).onclick = () => { setSpeed(k); cv.focus({ preventScroll: true }); }; $('menu').onclick = menu; $('save').onclick = () => { audio(); saveScreen(); }; $('early').onclick = () => { audio(); Sim.callEarly(S); if (!speed) setSpeed(lastSpeed); cv.focus({ preventScroll: true }); panels(); };
   $('turnL').onclick = () => turn(-1); $('turnR').onclick = () => turn(1); $('ghost').onclick = seeThrough; $('army').onclick = e => { const b = e.target.closest('button'); if (b) { audio(); muster(b.dataset.t); } };
   const mc = $('mini').querySelector('canvas'), mg = mc.getContext('2d'); let mdown = false; const mlook = e => { const r = mc.getBoundingClientRect(); cam.x = ((e.clientX - r.left) / r.width - .5) * N * 64; cam.y = (e.clientY - r.top) / r.height * N * 32; }; mc.onpointerdown = e => { mdown = true; mc.setPointerCapture(e.pointerId); mlook(e); }; mc.onpointermove = e => mdown && mlook(e); mc.onpointerup = () => mdown = false;
 
@@ -351,5 +391,6 @@
   window.knightsKeep = { get S() { return S; }, tick, begin, panels, toScreen, cam, turn, setSpeed, frame, get picked() { return picked.size; }, get rot() { return rot; }, get folk() { return folk.length; } }; // for tests
   const boot = d => { showTown(); title(); if (d && d.save) { try { begin(Sim.load(d.save)); setSpeed(0); } catch { } } requestAnimationFrame(frame); };
   const hot = window.claude?.hot; try { hot?.snapshot(() => playing && S && !S.over ? { save: Sim.save(S) } : {}); } catch { }
+  Saves.connect();
   if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 }

@@ -63,6 +63,11 @@ kbd{font:700 13px/1 "Alegreya Sans",sans-serif;background:#0005;border-radius:4p
 #card .sheet{background:var(--plum);border-radius:14px;padding:22px 24px}
 fieldset{border:0;padding:0;margin:0 0 16px;display:flex;justify-content:center;gap:4px}fieldset label{cursor:pointer}fieldset input{position:absolute;opacity:0}
 fieldset span{display:block;padding:10px 18px;border-radius:8px;background:var(--plum2)}fieldset input:checked+span{background:var(--cream);color:var(--plum);font-weight:800}fieldset input:focus-visible+span{outline:3px solid var(--cream);outline-offset:2px}
+input[type=text]{font:inherit;font-size:18px;width:100%;min-height:48px;padding:8px 14px;border:0;border-radius:8px;background:var(--cream);color:var(--plum);-webkit-user-select:text;user-select:text}input[type=text]:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#card label.name{display:block;text-align:left;font-weight:700;margin:0 0 14px}#card label.name input{margin-top:6px}
+#saves{list-style:none;margin:0 0 14px;padding:0;text-align:left;max-height:46vh;overflow:auto;display:grid;gap:6px}
+#saves li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--plum2);border-radius:10px;padding:10px 12px}#saves div{flex:1 1 210px;line-height:1.25}#saves b{font-size:18px;overflow-wrap:anywhere}#saves small{display:block;color:var(--dim);font-size:15px}#saves button{background:var(--plum3);padding:6px 12px}#saves button.main{background:var(--red)}
+#card p.note{font-size:15px;color:var(--dim);margin:12px auto 0;text-shadow:none}
 @media(max-width:1000px){#army{left:auto;right:12px;bottom:168px;transform:none}}
 @media(max-width:900px){#mini canvas{display:none}#goals{width:210px}#wave{width:180px}#goals li small{display:none}}
 @media(max-width:600px){#info:not([hidden])~#mini,#info:not([hidden])~#army{display:none}#army button:nth-child(n+2){display:none}#top{padding:4px 8px;gap:2px 8px}#res{gap:2px 9px}.r i{display:none}.r b{font-size:16px}.r svg{width:18px;height:18px}#bar{width:50px}#clock b{font-size:15px}
@@ -75,7 +80,7 @@ fieldset span{display:block;padding:10px 18px;border-radius:8px;background:var(-
 <div id="hud" hidden>
   <div class="panel" id="top"><div id="res"></div>
     <div id="clock"><b id="when"></b><div id="bar"><div></div></div></div>
-    <div id="ctl"><button id="s0" title="Pause (Space)" aria-label="Pause">❚❚</button><button id="s1" title="Normal speed" aria-label="Normal speed">1×</button><button id="s2" title="Double speed (F)" aria-label="Double speed">2×</button><button id="s4" title="Four times speed" aria-label="Four times speed">4×</button><button id="menu" title="Menu (Esc)">Menu</button></div>
+    <div id="ctl"><button id="s0" title="Pause (Space)" aria-label="Pause">❚❚</button><button id="s1" title="Normal speed" aria-label="Normal speed">1×</button><button id="s2" title="Double speed (F)" aria-label="Double speed">2×</button><button id="s4" title="Four times speed" aria-label="Four times speed">4×</button><button id="save" title="Save your town (Ctrl+S)">Save</button><button id="menu" title="Menu (Esc)">Menu</button></div>
   </div>
   <div class="panel" id="goals"><h2>First steps</h2><ul></ul></div>
   <div class="panel" id="wave"><h2></h2><div></div><button class="main" id="early">Start the night now</button></div>
@@ -91,6 +96,9 @@ fieldset span{display:block;padding:10px 18px;border-radius:8px;background:var(-
 </script>
 <script>
 /*ART*/
+</script>
+<script>
+/*SAVES*/
 </script>
 <script>
 /*GAME*/

@@ -12,6 +12,7 @@ Open `index.html` in a browser on Mac or Windows. There is nothing to install an
 | --- | --- |
 | `src/sim.js` | All the rules: economy, raiders, towers, soldiers, balance tables |
 | `src/art.js` | Every building and character, drawn in code |
+| `src/saves.js` | Saved towns: this browser, the player's Claude storage, and files |
 | `src/game.js` | Screen, controls, sound and panels |
 | `src/index.template.html` | Page layout and styles |
 
