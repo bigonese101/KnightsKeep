@@ -1,0 +1,5 @@
+// Rule checks: walls stop your own people, gateways let them through, raiders must break in
+const Sim=require('../src/sim.js');const {I,N}=Sim;
+function yard(gate){const S=Sim.create(20,'normal');S.gold=S.wood=S.stone=1e5;for(let k=0;k<N*N;k++){S.tiles[k]=0;S.road[k]=0}const c=15;for(let i=c-4;i<=c+5;i++)for(let j=c-4;j<=c+5;j++)if(i===c-4||j===c-4||i===c+5||j===c+5){const w=Sim.place(S,'wall',i,j);if(w&&w!=='Something is already here')console.log(w)}if(gate)console.log('swap:',JSON.stringify(Sim.place(S,'gate',c+5,c+4)));return S}
+for(const g of [false,true]){const S=yard(g);S.u.length=1;const u=S.u[0];u.x=17.5;u.y=17.5;S.b=S.b;const r=Sim.order(S,[u.id],25,17);let inWall=0;for(let i=0;i<500;i++){Sim.step(S);const b=S.x.map.get(S.x.occ[I(u.x|0,u.y|0)]);if(b&&b.type==='wall')inWall++}console.log(g?'gate':'sealed','order ok',r,'ended',u.x.toFixed(1),u.y.toFixed(1),'ticks in wall',inWall)
+S.day=1;Sim.callEarly(S);let first=null;const n=S.b.length;for(let i=0;i<4000&&!S.over&&S.phase!=='day'||i<5;i++){const h=S.b.filter(b=>b.hp<Sim.maxHp(b));if(!first&&h.length)first=h[0].type;Sim.step(S)}console.log(' raiders first hit:',first)}
